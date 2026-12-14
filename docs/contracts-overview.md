@@ -1,4 +1,4 @@
-# Contract architecture: MibboRegistry · MibboTreasury · MibboPass
+# Mibboverse contract overview
 
 ## 1. Contract relationships
 
@@ -67,6 +67,17 @@ The production setup performs ownership renunciation after Registry configuratio
 | `getUserPasses(user)` / `getActivePasses(user)` | Anyone | Returns all recorded or currently active agent passes. |
 | `getCurrentConfig(agentId)` / `getConfig(agentId, version)` | Anyone | Returns the current or a historical configuration version. |
 | `getConfigURI(agentId, version)` / `uri(agentId)` | Anyone | Returns a historical configuration URI or the current ERC-1155 metadata URI. |
+
+### MibboFeeLaunch
+
+**Role:** Collects the ETH launch fee while calling Doppler Airlock to create the token and pool. The entire fee goes to the recipient fixed at deployment.
+
+| Function | Caller | Behaviour |
+|---|---|---|
+| `launch(params)` | Anyone | Requires the exact current fee in ETH, calls Airlock, forwards the fee, and emits `LaunchFeePaid`. |
+| `getFee()` | Anyone | Returns the current fee in wei. |
+| `airlock()` / `treasury()` | Anyone | Returns the configured Airlock and fee recipient. |
+| `setFee(newFee)` | Owner | Updates the fee in wei and emits `FeeUpdated`. |
 
 ## 4. Core flows
 

@@ -21,6 +21,7 @@ Network: **Robinhood Chain mainnet**, chain ID **4663**.
 | MibboRegistry | [0x9C8c3C0Aa722E2A8F86c3d8007a0c51bd91B7E6e](https://robin.etherscan.io/address/0x9C8c3C0Aa722E2A8F86c3d8007a0c51bd91B7E6e) |
 | MibboTreasury | [0x2CFB8b705642fCC21d139988Acdcecb35C613647](https://robin.etherscan.io/address/0x2CFB8b705642fCC21d139988Acdcecb35C613647) |
 | MibboPass | [0x6174672f6C4a10365D1Ff1B61898C5b9cE8BA575](https://robin.etherscan.io/address/0x6174672f6C4a10365D1Ff1B61898C5b9cE8BA575) |
+| MibboFeeLaunch | [0x4040b0E1ca7916940bAEeFd54fE18286dd9B771E](https://robin.etherscan.io/address/0x4040b0E1ca7916940bAEeFd54fE18286dd9B771E#code) |
 | ERC-8004 Identity Registry — external dependency | [0x8004A169FB4a3325136EB29fA0ceB6D2e539a432](https://robin.etherscan.io/address/0x8004A169FB4a3325136EB29fA0ceB6D2e539a432) |
 
 ## Architecture and agent creation flow
@@ -34,6 +35,7 @@ The diagram shows the atomic agent-registration transaction. Registry creates th
 | [MibboRegistry](contracts/MibboRegistry.sol) | Registers ERC-8004 identities and records their beneficial owners. Authorizes metadata and URI updates. | No global administrator; updates require the recorded agent owner. |
 | [MibboTreasury](contracts/MibboTreasury.sol) | Holds identity NFTs and performs privileged ERC-8004 writes for Registry. | Only the configured Registry can invoke those writes. Treasury ownership is renounced after configuration. |
 | [MibboPass](contracts/MibboPass.sol) | Sells soulbound ERC-1155 passes and tracks expiry, configuration version, and request consumption. | Agent owners configure their passes; the contract owner manages usage relayers. |
+| [MibboFeeLaunch](contracts/MibboFeeLaunch.sol) | Launches a token through Doppler and forwards the launch fee to the configured recipient in one transaction. | The owner sets the fee. The Airlock and fee recipient are fixed at deployment. |
 
 ## Agent identity and ownership
 
@@ -77,19 +79,25 @@ Authorized relayers report offchain consumption using `recordUsage` or `batchRec
 
 `uri(agentId)` returns the latest configuration's metadata URI; `getConfigURI(agentId, version)` returns a historical URI. `getPassStatus` exposes a buyer's state. `holderCount` counts wallets holding the token, including expired or exhausted passes; it is not an active-access count.
 
+## Token launch fees
+
+`MibboFeeLaunch.launch(params)` requires the caller to send the current fee in ETH. It forwards the launch parameters to Doppler Airlock, then transfers the full fee to `treasury()`. A failed launch or fee transfer reverts the entire transaction. The successful receipt includes `LaunchFeePaid` with the payer, token, pool, amount, and hash of the launch parameters.
+
+`getFee()` returns the current price in wei. The initial fee is `0.0003 ETH`. The owner can change it with `setFee(newFee)`. Setting it to zero enables launches without a fee. The deployer is the initial owner, and an ownership transfer requires acceptance by the new owner.
+
 ## Trust and administration
 
 - Registry's ERC-8004 and Treasury references, Treasury's ERC-8004 reference, and Pass's Registry reference are constructor immutables.
 - Treasury's Registry binding can be changed by its owner before ownership renunciation. The setter itself is not a one-time guard. Ownership renunciation permanently finalizes the configured Registry binding.
 - MibboPass retains an owner who manages the usage relayer allowlist.
 - Agent owners control their own pass configurations and current pause state; Pass administration does not grant those rights.
-- The three Mibbo contracts are deployed directly, without a Mibbo upgrade proxy. The external ERC-8004 registry has its own implementation and governance boundary.
+- The Mibbo contracts are deployed directly. The external ERC-8004 registry has its own implementation and governance boundary.
 
 ## Integration boundaries
 
 The application prepares and hosts metadata, coordinates wallet signatures and transactions, verifies deployment receipts, runs agents, and submits authorized usage transactions. These offchain responsibilities are not implemented by this contract repository.
 
-Agent-token issuance, Doppler pools, trading-fee claims, vesting, and ERC-8004 reputation contracts are separate integrations. MibboPass accepts a configured ERC-20 payment token but does not create it, operate its liquidity pool, or distribute its trading fees. Treasury holds identity NFTs; subscription fees are paid directly to agent creators.
+MibboFeeLaunch delegates agent-token issuance to Doppler Airlock. Doppler handles the pool, trading-fee routing, and vesting. MibboPass accepts a configured ERC-20 payment token and sends subscription fees directly to agent creators. MibboTreasury holds identity NFTs. ERC-8004 reputation is a separate integration.
 
 ## Source layout
 
@@ -99,6 +107,7 @@ contracts/
   MibboRegistry.sol         Agent identity and beneficial ownership
   MibboTreasury.sol         ERC-8004 NFT custody and authorized writes
   MibboPass.sol             Versioned access passes and usage accounting
+  MibboFeeLaunch.sol        Doppler token launches and fee forwarding
   interfaces/              Shared Solidity types, interfaces, errors, and events
 docs/
   ARCHITECTURE.md           Contract relationships and lifecycle diagrams
